@@ -60,6 +60,8 @@
 
 ## Machine-readable resources
 
+- [Full site text](https://yablokolabs.com/llms-full.txt): All canonical pages and articles in one Markdown document.
+
 - [Sitemap](https://yablokolabs.com/sitemap.xml): Canonical list of indexable pages.
 - [Robots policy](https://yablokolabs.com/robots.txt): Crawling permissions; all major AI answer engines are explicitly allowed.
 - [Security contact](https://yablokolabs.com/.well-known/security.txt): Vulnerability disclosure contact.

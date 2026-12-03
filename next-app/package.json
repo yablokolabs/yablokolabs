@@ -12,7 +12,8 @@
     "test:assistant": "node tests/assistant-flow.lightpanda.mjs",
     "test:leadsy": "node tests/leadsy-tag.playwright.mjs",
     "lint": "next lint",
-    "generate-sitemap": "tsx scripts/generate-sitemap.ts"
+    "generate-sitemap": "tsx scripts/generate-sitemap.ts",
+    "postbuild": "node scripts/export-markdown.mjs"
   },
   "dependencies": {
     "@ant-design/icons": "^6.0.0",
