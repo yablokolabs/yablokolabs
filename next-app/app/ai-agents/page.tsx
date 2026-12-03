@@ -228,13 +228,13 @@ const platformFeatures = [
 const pricingTiers = [
   {
     label: "Starter",
-    price: "From £399/month",
+    monthlyMinimum: 399,
     idealFor: ["Single AI Agent", "Targeted workflow automation", "Early AI initiatives"],
     includes: ["Discovery", "Architecture", "Development", "Deployment", "Maintenance"],
   },
   {
     label: "Growth",
-    price: "From £799/month",
+    monthlyMinimum: 799,
     idealFor: ["Multiple AI Agents", "Cross-team workflows", "Operational automation programmes"],
     includes: [
       "Everything in Starter",
@@ -246,11 +246,13 @@ const pricingTiers = [
   },
   {
     label: "Enterprise",
-    price: "From £1,499/month",
+    monthlyMinimum: 1499,
     idealFor: ["Multi-agent ecosystems", "Enterprise-wide automation", "Advanced infrastructure requirements"],
     includes: ["Everything in Growth", "Dedicated architecture support", "Enterprise governance", "Priority support"],
   },
 ];
+
+const formatMonthlyPrice = (amount: number) => `£${amount.toLocaleString("en-GB")}/month`;
 
 export const metadata: Metadata = {
   title: "AI Agents | Yabloko Labs",
@@ -322,47 +324,17 @@ const jsonLd = {
     serviceUrl: "https://yablokolabs.com/ai-agents",
     availableLanguage: "en",
   },
-  offers: [
-    {
-      "@type": "Offer",
-      name: "Starter Tier",
-      description: "Single AI Agent, targeted workflow automation, early AI initiatives",
-      price: "399",
+  offers: pricingTiers.map(tier => ({
+    "@type": "Offer",
+    name: tier.label,
+    description: `From ${formatMonthlyPrice(tier.monthlyMinimum)}. ${tier.idealFor.join(", ")}.`,
+    priceSpecification: {
+      "@type": "UnitPriceSpecification",
+      minPrice: tier.monthlyMinimum,
       priceCurrency: "GBP",
-      priceSpecification: {
-        "@type": "UnitPriceSpecification",
-        price: "399",
-        priceCurrency: "GBP",
-        billingDuration: "P1M",
-      },
+      referenceQuantity: { "@type": "QuantitativeValue", value: 1, unitCode: "MON" },
     },
-    {
-      "@type": "Offer",
-      name: "Growth Tier",
-      description: "Multiple AI Agents, cross-team workflows, operational automation programmes",
-      price: "799",
-      priceCurrency: "GBP",
-      priceSpecification: {
-        "@type": "UnitPriceSpecification",
-        price: "799",
-        priceCurrency: "GBP",
-        billingDuration: "P1M",
-      },
-    },
-    {
-      "@type": "Offer",
-      name: "Enterprise Tier",
-      description: "Multi-agent ecosystems, enterprise-wide automation, advanced infrastructure",
-      price: "1499",
-      priceCurrency: "GBP",
-      priceSpecification: {
-        "@type": "UnitPriceSpecification",
-        price: "1499",
-        priceCurrency: "GBP",
-        billingDuration: "P1M",
-      },
-    },
-  ],
+  })),
 };
 
 const faqs = [
@@ -374,7 +346,7 @@ const faqs = [
   {
     question: "How much do custom AI Agents cost?",
     answer:
-      "Pricing starts at £399/month for a single AI Agent, £799/month for multiple agents, and £1,499/month for enterprise multi-agent ecosystems. Final pricing depends on complexity, integrations, infrastructure, and compliance requirements.",
+      `Monthly starting prices are ${pricingTiers.map(tier => `${tier.label} from ${formatMonthlyPrice(tier.monthlyMinimum)}`).join(", ")}. Final pricing depends on complexity, integrations, infrastructure, and compliance requirements.`,
   },
   {
     question: "What does the service include?",
@@ -894,7 +866,7 @@ export default function AIAgentsPage() {
         </div>
       </section>
 
-      <section className="ai-section ai-section-muted">
+      <section id="pricing" className="ai-section ai-section-muted">
         <div className="container">
           <div className="section-header">
             <span className="section-badge">Pricing</span>
@@ -909,7 +881,7 @@ export default function AIAgentsPage() {
               <div key={tier.label} className={`pricing-card${tier.featured ? " pricing-card-featured" : ""}`}>
                 <div className="pricing-card-header">
                   <span className="pricing-badge">{tier.label}</span>
-                  <h3>{tier.price}</h3>
+                  <h3>{`From ${formatMonthlyPrice(tier.monthlyMinimum)}`}</h3>
                 </div>
                 <div className="pricing-block">
                   <h4>Ideal for</h4>

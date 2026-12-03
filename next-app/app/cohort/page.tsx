@@ -148,7 +148,7 @@ const courseJsonLd = {
   "@type": "Course",
   name: "Yabloko Labs Cohort — Ship Software With a Team",
   description:
-    "A six-week engineering cohort for final-year students and recent graduates. Three two-week sprints on a real codebase covering tickets, pull requests, code review, role handoffs, testing, and a release.",
+    "A six-week engineering cohort for final-year students and recent graduates. Three two-week sprints on a real codebase covering tickets, pull requests, code review, role handoffs, testing, and a release. Registering interest is free. The cohort is a paid pilot. Dates, price, and refund terms are emailed before payment.",
   url: "https://yablokolabs.com/cohort",
   inLanguage: "en",
   provider: {
@@ -159,7 +159,7 @@ const courseJsonLd = {
   hasCourseInstance: {
     "@type": "CourseInstance",
     courseMode: "online",
-    courseWorkload: "PT10H",
+    courseWorkload: "Around 10–12 hours a week for six weeks, including one live session each week.",
     location: {
       "@type": "VirtualLocation",
       url: "https://yablokolabs.com/cohort",
