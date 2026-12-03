@@ -6,9 +6,9 @@
 
 - [Homepage](https://yablokolabs.com/): Company overview, products, open-source MCP servers, and research.
 - [About](https://yablokolabs.com/#about): Company background, mission, and values.
-- [AI Agents](https://yablokolabs.com/ai-agents): Custom AI Agents designed, deployed, and operated for business workflows, including the Agent Intelligence Platform for conversational analytics, observability, and self-diagnostics.
+- [AI Agents](https://yablokolabs.com/ai-agents): Custom AI Agents designed, deployed, and operated for business workflows, including the Agent Intelligence Platform for conversational analytics, observability, and self-diagnostics. See [monthly starting prices](https://yablokolabs.com/ai-agents#pricing).
 - [Careers](https://yablokolabs.com/careers): Open roles at Yabloko Labs. Sales is hiring Sales Sharks who can bring in new customers and new business. Engineering is also open, hiring an Apple platforms engineer with production experience across iPhone, iPad, and Apple TV. Research has no openings yet. Applications go to career@yablokolabs.com.
-- [Cohort](https://yablokolabs.com/cohort): A six-week engineering cohort for final-year students and recent graduates worldwide. Three two-week sprints on a real codebase, with reviewed pull requests and a release. Interest registration is free; no CV is required at the interest stage.
+- [Cohort](https://yablokolabs.com/cohort): A six-week engineering cohort for final-year students and recent graduates worldwide. Three two-week sprints on a real codebase, with reviewed pull requests and a release. Interest registration is free and requires no CV. The cohort is a paid pilot. We send dates, the price and refund terms before payment.
 - [Blog](https://yablokolabs.com/blog): Technical notes about production AI Agent engineering and operations.
 - [Gender Equality Plan](https://yablokolabs.com/gender-equality-plan): The company's published Gender Equality Plan.
 - [Contact](https://yablokolabs.com/#contact): Public support and consultation contact information.
@@ -64,7 +64,7 @@
 - [Robots policy](https://yablokolabs.com/robots.txt): Crawling permissions; all major AI answer engines are explicitly allowed.
 - [Security contact](https://yablokolabs.com/.well-known/security.txt): Vulnerability disclosure contact.
 - [Agent manifest](https://yablokolabs.com/agent-manifest.json): Open Agentic Web manifest (MVP Profile 0.2) declaring the site's data-only agent network, with its resolved definition at https://yablokolabs.com/yabloko_site_guide.network.json and its peer link map at https://yablokolabs.com/links.json.
-- Structured data: JSON-LD is embedded in every page on yablokolabs.com. Every page carries Organization and WebSite schema. WebPage and BreadcrumbList appear on subpages. Additional types appear where relevant: Service, FAQPage, and SoftwareSourceCode on the AI Agents page; Blog and BlogPosting on blog pages; SoftwareApplication and SoftwareSourceCode on the homepage. The product sites (Q-Router, Q-AdMix, Q-Porter, Q-Consent) are separate projects on their own domains and are not covered by this statement.
+- Structured data: JSON-LD is embedded in every page on yablokolabs.com. Every page carries Organization and WebSite schema. The AI Agents, careers, cohort, blog index and individual article pages include breadcrumbs. The Gender Equality Plan includes WebPage markup. Additional types appear where relevant: Service, FAQPage, and SoftwareSourceCode on the AI Agents page; Blog and BlogPosting on blog pages; SoftwareApplication and SoftwareSourceCode on the homepage. The product sites (Q-Router, Q-AdMix, Q-Porter, Q-Consent) are separate projects on their own domains and are not covered by this statement.
 
 ## Usage
 

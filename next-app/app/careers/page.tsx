@@ -209,7 +209,7 @@ const jobsJsonLd = [
     "@type": "JobPosting",
     title: "Sales Shark (New Business)",
     description:
-      "Yabloko Labs is hiring Sales Sharks who can open new logos and bring in new customers for its custom AI agents, MCP servers, and quantum-AI products. The role owns outbound pipeline, discovery, proposals, and closing, with technical support from the engineering team.",
+      "Yabloko Labs is hiring Sales Sharks who can open new logos and bring in new customers for its custom AI agents, MCP servers, and quantum-AI products. The role owns outbound pipeline, discovery, proposals, and closing, with technical support from the engineering team. Remote applicants worldwide are eligible.",
     datePosted: "2026-11-13",
     employmentType: "OTHER",
     industry: "Information Technology",
@@ -220,10 +220,6 @@ const jobsJsonLd = [
       address: jobAddress,
     },
     jobLocationType: "TELECOMMUTE",
-    applicantLocationRequirements: {
-      "@type": "Country",
-      name: "Worldwide",
-    },
     url: "https://yablokolabs.com/careers#sales",
     directApply: true,
   },
@@ -232,7 +228,7 @@ const jobsJsonLd = [
     "@type": "JobPosting",
     title: "Senior Apple Platforms Engineer (iPhone, iPad & Apple TV)",
     description:
-      "Yabloko Labs is hiring an Apple platforms engineer with production experience shipping apps for iPhone, iPad, and Apple TV. The role owns the native client layer for its AI agents and quantum-AI products, using Swift, SwiftUI, and UIKit, and runs releases through TestFlight, App Review, and post-release monitoring.",
+      "Yabloko Labs is hiring an Apple platforms engineer with production experience shipping apps for iPhone, iPad, and Apple TV. The role owns the native client layer for its AI agents and quantum-AI products, using Swift, SwiftUI, and UIKit, and runs releases through TestFlight, App Review, and post-release monitoring. Remote applicants worldwide are eligible.",
     datePosted: "2026-11-13",
     employmentType: "FULL_TIME",
     industry: "Information Technology",
@@ -243,10 +239,6 @@ const jobsJsonLd = [
       address: jobAddress,
     },
     jobLocationType: "TELECOMMUTE",
-    applicantLocationRequirements: {
-      "@type": "Country",
-      name: "Worldwide",
-    },
     url: "https://yablokolabs.com/careers#engineering",
     directApply: true,
   },
