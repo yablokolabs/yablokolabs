@@ -13,7 +13,7 @@ before(async () => {
 });
 after(() => browser?.close());
 
-async function openAssistant(t, status = 200) {
+async function openAssistant(t, status = 200, category = "Customer support") {
   const page = await browser.newPage();
   t.after(() => page.close());
   const requests = [];
@@ -56,7 +56,7 @@ async function openAssistant(t, status = 200) {
 
   await page.goto(site, { waitUntil: "networkidle" });
   const chat = page.locator(".assistant-widget");
-  await chat.getByRole("button", { name: "Customer support", exact: true }).click();
+  await chat.getByRole("button", { name: category, exact: true }).click();
   const ready = () => chat.locator(".assistant-typing").waitFor({ state: "hidden", timeout: 12000 });
   await ready();
   const reply = async (text) => {
@@ -114,3 +114,41 @@ for (const failure of [429, 503, "absent", "timeout"]) {
     assert.ok(leads[0].includes("alex@example.com"));
   });
 }
+
+test("conversation stays out of the consultation and can resume at the current prompt", async (t) => {
+  const { chat, reply, requests, leads } = await openAssistant(t, 200, "Something else");
+  const field = chat.getByRole("textbox");
+  const lastReply = () => chat.locator(".assistant-msg-assistant").last().innerText();
+
+  await reply("what's ur name ?");
+  const identity = await lastReply();
+  for (const input of ["tell me", "lol@lol.com", "why"]) await reply(input);
+  assert.equal(await chat.getByRole("button", { name: "Send my request" }).count(), 0,
+    "casual conversation must not create a consultation summary");
+  assert.match(identity, /Yabloko Labs/i);
+  assert.equal(await field.getAttribute("autocomplete"), "off");
+  assert.deepEqual(requests, []);
+  assert.deepEqual(leads, []);
+
+  const task = "Can you automate payroll reconciliation?";
+  await reply(task);
+  await reply("tell me");
+  assert.equal(await field.getAttribute("autocomplete"), "name");
+  await reply("Renée");
+  await reply("why?");
+  assert.equal(await field.getAttribute("autocomplete"), "email");
+  assert.match(await lastReply(), /email/i);
+  await reply("renee@example.org");
+  await reply("why");
+  assert.equal(await field.getAttribute("autocomplete"), "organization");
+  assert.match(await lastReply(), /skip/i);
+  await reply("skip");
+
+  const summary = await lastReply();
+  assert.ok(summary.includes(task));
+  assert.ok(summary.includes("Renée"));
+  assert.ok(summary.includes("renee@example.org"));
+  assert.doesNotMatch(summary, /tell me|lol@lol|why|ur name/i);
+  assert.deepEqual(requests, []);
+  assert.deepEqual(leads, []);
+});
