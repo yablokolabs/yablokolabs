@@ -23,12 +23,17 @@ This project uses [`next/font`](https://nextjs.org/docs/app/building-your-applic
 ## Tests
 
 ```bash
+npx playwright install chromium  # once for the browser tests
 npm run build   # required first — tests read the static export in out/
 npm test
 ```
 
-Two suites run against the exported HTML, i.e. exactly what a visitor or crawler receives:
+The suite includes these checks on the exported site and its assistant.
 
+- `tests/assistant-topics.test.mjs` checks which use cases qualify for a Gnani suggestion.
+- `tests/assistant-reasoning.test.mjs` runs the widget in Chromium against the local export.
+  It intercepts network requests to check the topic labels, lead summary and error recovery
+  without submitting a lead or using a live API key.
 - `tests/governance-content.test.mjs` guards the standards claims on `/ai-agents`. Yabloko Labs holds no ISO
   certifications, so the shipped page must never assert one. The suite fails the build if certification-implying
   wording appears, if a promised standard goes missing, if the unpublished ISO/IEC TS 25570 is mentioned without
@@ -46,8 +51,11 @@ To learn more about Next.js, take a look at the following resources:
 
 You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
 
-## Deploy on Vercel
+## Deployment
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+The [Pages workflow](../.github/workflows/nextjs-gh-pages.yml) builds and tests the
+static export in `out/` and publishes it to GitHub Pages at [yablokolabs.com](https://yablokolabs.com).
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+The [assistant Worker](../workers/assistant/README.md) deploys separately. For complex requests,
+the widget sends only predefined topic labels to the Worker. If it cannot get a suggestion,
+the contact form continues normally. Keep `GNANI_API_KEY` out of the static build.
