@@ -24,38 +24,72 @@ to the name prompt. Visitors can still submit the form. **Send my request**
 sends the original description and contact details to Formspree and excludes
 the suggestion.
 
-## Public request limits
+## Pilot limits
 
-The Worker allows the HTTPS origins `yablokolabs.com` and `www.yablokolabs.com`.
-Cloudflare applies an approximate limit of five requests per IP per minute at
-each location. One SQLite-backed Durable Object enforces two daily limits across
-all locations and both origins. Each UTC day allows **1,000 attempts per IP**
-and **10,000 attempts in total**. The Worker reserves both slots before
-calling Gnani. Failed calls consume their slots. If the reservation fails,
-the Worker skips Gnani.
+The Worker accepts browser requests from `https://yablokolabs.com` and
+`https://www.yablokolabs.com`. Cloudflare applies an approximate limit of
+five requests per IP per minute at each location.
 
-## Deployment
+One SQLite-backed Durable Object tracks attempts across both origins and all
+locations. Set both limits in [wrangler.toml](wrangler.toml).
 
-**Suggestions are off by default.** Matching pull requests and pushes run
-tests only. The [Worker workflow](../../.github/workflows/assistant.yml)
-deploys manually from `main` after tests pass.
+| Variable | Pilot value | Maximum |
+| --- | --- | --- |
+| `GNANI_DAILY_LIMIT` | `"10"` | 10 public attempts per UTC day |
+| `GNANI_TOTAL_LIMIT` | `"50"` | 50 attempts over the pilot, including activation checks |
 
-In GitHub, configure the `assistant-production` environment under **Settings →
-Environments**. Set required reviewers and restrict deployment to `main`.
-The workflow names the environment but does not create these protection rules.
+Both values must be positive integers within these limits. Missing or invalid
+settings block calls. The Worker reserves a slot before every provider request.
+Failures and timeouts consume the slot. The total persists across restarts and
+deployments and never resets automatically. These limits count attempts.
+Check credit coverage separately with Gnani.
 
-Set the Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for
-the Worker, its Durable Object and the custom domain `assistant.yablokolabs.com`.
-Set `GNANI_API_KEY` for activation. Keep secrets out of the GitHub Pages build.
+## Production setup
 
-In **Actions → Assistant Worker → Run workflow**, select `main` and a mode.
+Suggestions are off by default. Pushes and pull requests run tests only.
+In GitHub **Settings → Environments**, restrict `assistant-production` to
+`main` and require reviewer approval. Scope the Actions secrets to this
+environment where possible.
 
-- **enable** makes one billable Gnani smoke check with fixed topics, separate
-  from the public daily limits. A failed check stops deployment. Start a new
-  manual run to retry. A successful check allows deployment with the key as
-  a Worker secret and `GNANI_ENABLED=true`.
-- **disable** deploys `GNANI_ENABLED=false` without calling Gnani or requiring
-  its key. This stops new provider calls without redeploying the website.
+- `CLOUDFLARE_ACCOUNT_ID` identifies the account hosting the Worker.
+- `CLOUDFLARE_API_TOKEN` needs access to deploy the Worker and its Durable
+  Object. Restrict the token to that account and grant Workers Routes Write
+  only for the `yablokolabs.com` zone to manage `assistant.yablokolabs.com`.
+- `GNANI_API_KEY` is the website key. Keep it in the Worker secret binding
+  and out of the static site build.
+
+## Enable or disable suggestions
+
+Run **Actions → [Assistant Worker](../../.github/workflows/assistant.yml) →
+Run workflow** on `main`.
+
+Select **disable** (the default) to stop new provider calls. This requires
+no Gnani key or website deployment. The form stays available.
+
+Before selecting **enable**, verify with Gnani that the website key can use
+[`evon-v3.5`](https://docs.gnani.ai/api/LLM/chat-completions) on existing
+credits with no overage charges. GitHub cannot verify these account settings.
+Select the confirmation checkbox only after verification.
+
+1. The workflow tests the consultation fallback with synthetic data and no
+   real lead submission.
+2. It deploys a locked Worker with a digest of a random, single-use token.
+   The workflow polls `HEAD /activate` with the token until the new deployment
+   responds or the check times out. These checks make no provider calls.
+3. One authenticated `POST /activate` reserves a slot in the shared ledger.
+   The Worker calls Gnani once using fixed topics. Only a successful check
+   unlocks public suggestions. A failed provider check leaves the Worker locked.
+
+Never retry the POST. If activation status is uncertain, run **disable**
+before a new approved attempt. Diagnose failures from the workflow stage
+and sanitized code. Never log credentials, tokens or provider responses.
+
+| Code | What to check |
+| --- | --- |
+| `CONFIG`, `LIMIT`, `STORAGE` | Pilot settings, remaining attempts and Durable Object availability |
+| `HTTP_401`, `HTTP_403`, `HTTP_429` | Website key access and Gnani quota |
+| `TIMEOUT`, `NETWORK` | Connectivity and response time |
+| `TRUNCATED`, `INVALID_RESPONSE` | Token limits and the documented response format |
 
 ## Tests
 

@@ -32,7 +32,8 @@ The suite includes these checks on the exported site and its assistant.
 
 - `tests/assistant-topics.test.mjs` checks which use cases qualify for a Gnani suggestion.
 - `tests/assistant-reasoning.test.mjs` runs the widget in Chromium against the local export.
-  It checks that conversational questions stay out of the consultation summary.\n  It intercepts network requests to check the topic labels, lead summary and error recovery
+  It checks that conversational questions stay out of the consultation summary.
+  It intercepts network requests to check the topic labels, lead summary and error recovery
   without submitting a lead or using a live API key.
 - `tests/governance-content.test.mjs` guards the standards claims on `/ai-agents`. Yabloko Labs holds no ISO
   certifications, so the shipped page must never assert one. The suite fails the build if certification-implying
