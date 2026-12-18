@@ -18,35 +18,53 @@ including at least one workflow. It rejects extra fields and free text.
 Only the labels and a fixed prompt go to Gnani's Vachana API. The visitor's
 description, contact details and chat history stay out of the model request.
 
-The Worker accepts the HTTPS origins `yablokolabs.com` and `www.yablokolabs.com`.
-Cloudflare applies an approximate limit of five requests per IP per minute at each
-location. The Worker returns only
-the final suggestion. If a request times out, exceeds the limit or fails, the
-assistant continues to the name prompt. The original description goes to
-Formspree when the visitor selects **Send my request**. The suggestion stays
-out of the submission.
+The Worker returns only the final suggestion. If suggestions are off, a limit
+is reached, or the Worker or provider is unavailable, the assistant continues
+to the name prompt. Visitors can still submit the form. **Send my request**
+sends the original description and contact details to Formspree and excludes
+the suggestion.
+
+## Public request limits
+
+The Worker allows the HTTPS origins `yablokolabs.com` and `www.yablokolabs.com`.
+Cloudflare applies an approximate limit of five requests per IP per minute at
+each location. One SQLite-backed Durable Object enforces two daily limits across
+all locations and both origins. Each UTC day allows **1,000 attempts per IP**
+and **10,000 attempts in total**. The Worker reserves both slots before
+calling Gnani. Failed calls consume their slots. If the reservation fails,
+the Worker skips Gnani.
 
 ## Deployment
 
-Set these repository Actions secrets for the [Worker workflow](../../.github/workflows/assistant.yml).
+**Suggestions are off by default.** Matching pull requests and pushes run
+tests only. The [Worker workflow](../../.github/workflows/assistant.yml)
+deploys manually from `main` after tests pass.
 
-- `GNANI_API_KEY` authenticates requests to Gnani. Keep it in the Worker secret
-  binding and out of the Next.js build.
-- `CLOUDFLARE_ACCOUNT_ID` identifies the account that hosts the `yablokolabs.com` zone.
-- `CLOUDFLARE_API_TOKEN` must allow deployment of the Worker and its custom
-  domain, `assistant.yablokolabs.com`.
+In GitHub, configure the `assistant-production` environment under **Settings →
+Environments**. Set required reviewers and restrict deployment to `main`.
+The workflow names the environment but does not create these protection rules.
 
-The workflow runs unit tests on matching pull requests and pushes to `main`.
-After tests pass, it deploys on a matching push to `main` or a manual run on
-`main`. The deployment binds `GNANI_API_KEY` as a Worker secret.
+Set the Actions secrets `CLOUDFLARE_ACCOUNT_ID` and `CLOUDFLARE_API_TOKEN` for
+the Worker, its Durable Object and the custom domain `assistant.yablokolabs.com`.
+Set `GNANI_API_KEY` for activation. Keep secrets out of the GitHub Pages build.
+
+In **Actions → Assistant Worker → Run workflow**, select `main` and a mode.
+
+- **enable** makes one billable Gnani smoke check with fixed topics, separate
+  from the public daily limits. A failed check stops deployment. Start a new
+  manual run to retry. A successful check allows deployment with the key as
+  a Worker secret and `GNANI_ENABLED=true`.
+- **disable** deploys `GNANI_ENABLED=false` without calling Gnani or requiring
+  its key. This stops new provider calls without redeploying the website.
 
 ## Tests
 
-Run the topic and Worker tests from the repository root with Node.js 22.
-They use test responses for Gnani and require no credentials.
+Run from the repository root with Node.js 22.23 or later. These tests use
+local SQLite and test responses for Gnani. They need no credentials.
 
 ```bash
-node --test next-app/tests/assistant-topics.test.mjs workers/assistant/test/worker.test.mjs
+node --test workers/assistant/test/*.test.mjs next-app/tests/assistant-topics.test.mjs
 ```
 
-The [website tests](../../next-app/README.md#tests) cover the browser flow.
+The [browser tests](../../next-app/README.md#tests) also verify form submission
+when the Worker is absent, times out, rejects a request or reaches its limit.

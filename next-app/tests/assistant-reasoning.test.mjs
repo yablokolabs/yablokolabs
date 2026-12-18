@@ -18,6 +18,7 @@ async function openAssistant(t, status = 200) {
   t.after(() => page.close());
   const requests = [];
   const errors = [];
+  const leads = [];
   page.on("pageerror", (error) => errors.push(error.message));
   t.after(() => assert.deepEqual(errors, []));
 
@@ -25,10 +26,15 @@ async function openAssistant(t, status = 200) {
   await page.route("**/*", async (route) => {
     const request = route.request();
     const url = new URL(request.url());
+    if (url.href === "https://formspree.io/f/meewwowj") {
+      if (request.method() === "POST") leads.push(request.postData());
+      return route.fulfill({ headers: { "Access-Control-Allow-Origin": site }, json: {} });
+    }
     if (url.href === endpoint) {
       if (request.method() === "POST") {
         requests.push(request.postDataJSON());
         if (status === "timeout") return;
+        if (status === "absent") return route.abort("namenotresolved");
       }
       return route.fulfill({
         status: request.method() === "OPTIONS" ? 200 : status,
@@ -58,7 +64,7 @@ async function openAssistant(t, status = 200) {
     await chat.getByRole("button", { name: "Send message" }).click();
     await ready();
   };
-  return { chat, reply, requests };
+  return { chat, reply, requests, leads };
 }
 
 test("complex descriptions get one suggestion and the original lead survives through review", async (t) => {
@@ -91,12 +97,20 @@ test("off-topic tasks stay at the use case prompt and simple descriptions stay l
   assert.deepEqual(requests, []);
 });
 
-for (const failure of [503, "timeout"]) {
+for (const failure of [429, 503, "absent", "timeout"]) {
   test(`service failure (${failure}) does not block contact collection`, async (t) => {
-    const { chat, reply, requests } = await openAssistant(t, failure);
+    const { chat, reply, requests, leads } = await openAssistant(t, failure);
     await reply(challenge);
     assert.equal(requests.length, 1);
     assert.equal(await chat.getByRole("textbox").getAttribute("autocomplete"), "name");
     assert.ok(!(await chat.innerText()).includes("unavailable"));
+    await reply("Alex Taylor");
+    await reply("alex@example.com");
+    await reply("Example Ltd");
+    await chat.getByRole("button", { name: "Send my request" }).click();
+    await chat.getByRole("button", { name: "Close", exact: true }).waitFor({ timeout: 3000 });
+    assert.equal(leads.length, 1);
+    assert.ok(leads[0].includes(challenge));
+    assert.ok(leads[0].includes("alex@example.com"));
   });
 }

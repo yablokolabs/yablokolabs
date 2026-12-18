@@ -14,6 +14,15 @@ on:
       - "next-app/app/components/assistantTopics.mjs"
       - ".github/workflows/assistant.yml"
   workflow_dispatch:
+    inputs:
+      mode:
+        description: "Deploy the assistant Worker. Enable runs one billable Gnani check first."
+        type: choice
+        required: true
+        default: disable
+        options:
+          - disable
+          - enable
 
 permissions:
   contents: read
@@ -30,7 +39,10 @@ jobs:
 
   deploy:
     needs: test
-    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    if: >-
+      github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+      (inputs.mode == 'disable' || (inputs.mode == 'enable' && github.run_attempt == '1'))
+    environment: assistant-production
     runs-on: ubuntu-latest
     concurrency: assistant-production
     steps:
@@ -42,18 +54,29 @@ jobs:
           node-version: 22
       - name: Prepare Wrangler
         run: npm install --prefix "$RUNNER_TEMP/cli" wrangler@4.168.0
-      - name: Deploy the Worker with its runtime secret
+      - name: Check Gnani before activation
+        if: inputs.mode == 'enable'
+        env:
+          GNANI_API_KEY: ${{ secrets.GNANI_API_KEY }}
+        run: node workers/assistant/smoke.mjs
+      - name: Deploy the selected mode
         working-directory: workers/assistant
         env:
+          MODE: ${{ inputs.mode }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          GNANI_API_KEY: ${{ secrets.GNANI_API_KEY }}
+          GNANI_API_KEY: ${{ inputs.mode == 'enable' && secrets.GNANI_API_KEY || '' }}
         run: |
           : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
           : "${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account ID}"
+          wrangler="$RUNNER_TEMP/cli/node_modules/.bin/wrangler"
+          if [[ "$MODE" == disable ]]; then
+            exec "$wrangler" deploy --var GNANI_ENABLED:false
+          fi
+          [[ "$MODE" == enable ]] || exit 1
           : "${GNANI_API_KEY:?Missing Gnani API key}"
           umask 077
           trap 'rm -f "$RUNNER_TEMP/assistant.json"' EXIT
           jq -n '{GNANI_API_KEY: env.GNANI_API_KEY}' > "$RUNNER_TEMP/assistant.json"
           unset GNANI_API_KEY
-          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --secrets-file "$RUNNER_TEMP/assistant.json"
+          "$wrangler" deploy --var GNANI_ENABLED:true --secrets-file "$RUNNER_TEMP/assistant.json"
