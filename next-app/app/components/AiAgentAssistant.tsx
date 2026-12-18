@@ -2,6 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
+import { assessUseCase } from "./assistantTopics.mjs";
 import { trackSiteEvent } from "./analytics";
 import { buildAiAgentLeadFormData, submitFormspree } from "./formspree";
 
@@ -35,6 +36,23 @@ type Answers = {
   company: string;
 };
 
+async function getSuggestion(topics: string[], signal: AbortSignal): Promise<string | null> {
+  try {
+    const response = await fetch("https://assistant.yablokolabs.com/suggest", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ topics }),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(8000)]),
+      referrerPolicy: "no-referrer",
+    });
+    if (!response.ok) return null;
+    const { suggestion } = await response.json();
+    return typeof suggestion === "string" ? suggestion.trim() : null;
+  } catch {
+    return null;
+  }
+}
+
 let hasTrackedImpression = false;
 
 export default function AiAgentAssistant() {
@@ -59,6 +77,9 @@ export default function AiAgentAssistant() {
   const inputRef = useRef<HTMLInputElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
   const dismissedRef = useRef(false);
+  const reasoningRef = useRef<AbortController | null>(null);
+
+  useEffect(() => () => reasoningRef.current?.abort(), []);
 
   // Remember a dismissal from earlier in this session (e.g. previous page).
   useEffect(() => {
@@ -127,7 +148,12 @@ export default function AiAgentAssistant() {
     }
   }, [visible, typing, awaitingOptions, submitted, step]);
 
-  const advance = (userText: string, agentType?: string) => {
+  const advance = async (userText: string, agentType?: string) => {
+    const topics = step === 1 ? assessUseCase(userText) : [];
+    if (!topics) {
+      setErrorMessage("Please describe a task for a business AI agent. I can only help plan that work.");
+      return;
+    }
     pushMessage("user", userText);
     setInputValue("");
     setAwaitingOptions(false);
@@ -138,12 +164,24 @@ export default function AiAgentAssistant() {
       case 0:
         answers.agentType = agentType ?? userText;
         assistantSays(
-          `Great choice — ${answers.agentType}.\n\nIn a sentence or two, what should the agent actually do for you? For example: "Answer customer questions on our pricing page."`,
+          `Great choice — ${answers.agentType}.\n\nIn a sentence or two, what should the agent actually do for you? For example: "Answer customer questions on our pricing page."\n\nFor complex requests, we share only topic labels with Gnani AI for a suggestion.`,
           900,
         );
         break;
       case 1:
         answers.challenge = userText.trim();
+        if (topics.length) {
+          setTyping(true);
+          const controller = new AbortController();
+          reasoningRef.current = controller;
+          const suggestion = await getSuggestion(topics, controller.signal);
+          reasoningRef.current = null;
+          if (controller.signal.aborted) return;
+          if (suggestion) {
+            assistantSays(`AI suggestion: ${suggestion}\n\nWhat's your name?`, 0);
+            break;
+          }
+        }
         assistantSays("Got it — that sounds like a great use case. What's your name?", 800);
         break;
       case 2:
@@ -182,6 +220,7 @@ export default function AiAgentAssistant() {
   };
 
   const handleDismiss = () => {
+    reasoningRef.current?.abort();
     trackSiteEvent("ai_agents_widget_dismiss", { pathname });
     dismissedRef.current = true;
     try {
@@ -305,6 +344,7 @@ export default function AiAgentAssistant() {
             <form className="assistant-input-row" onSubmit={handleInputSubmit} noValidate>
               <input
                 ref={inputRef}
+                disabled={typing || step === 0}
                 type={step === 3 ? "email" : "text"}
                 className="assistant-input"
                 placeholder={step === 3 ? "you@company.com" : step === 4 ? "Company name (or type skip)" : "Type your answer..."}

@@ -1,0 +1,59 @@
+name: Assistant Worker
+
+on:
+  pull_request:
+    paths:
+      - "workers/assistant/**"
+      - "next-app/app/components/assistantTopics.mjs"
+      - "next-app/tests/assistant-topics.test.mjs"
+      - ".github/workflows/assistant.yml"
+  push:
+    branches: [main]
+    paths:
+      - "workers/assistant/**"
+      - "next-app/app/components/assistantTopics.mjs"
+      - ".github/workflows/assistant.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: node --test workers/assistant/test/*.test.mjs next-app/tests/assistant-topics.test.mjs
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    concurrency: assistant-production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Prepare Wrangler
+        run: npm install --prefix "$RUNNER_TEMP/cli" wrangler@4.168.0
+      - name: Deploy the Worker with its runtime secret
+        working-directory: workers/assistant
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          GNANI_API_KEY: ${{ secrets.GNANI_API_KEY }}
+        run: |
+          : "${CLOUDFLARE_API_TOKEN:?Missing Cloudflare API token}"
+          : "${CLOUDFLARE_ACCOUNT_ID:?Missing Cloudflare account ID}"
+          : "${GNANI_API_KEY:?Missing Gnani API key}"
+          umask 077
+          trap 'rm -f "$RUNNER_TEMP/assistant.json"' EXIT
+          jq -n '{GNANI_API_KEY: env.GNANI_API_KEY}' > "$RUNNER_TEMP/assistant.json"
+          unset GNANI_API_KEY
+          "$RUNNER_TEMP/cli/node_modules/.bin/wrangler" deploy --secrets-file "$RUNNER_TEMP/assistant.json"

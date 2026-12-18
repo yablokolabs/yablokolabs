@@ -1,0 +1,14 @@
+name = "yabloko-assistant"
+main = "src/index.mjs"
+compatibility_date = "2026-08-01"
+workers_dev = false
+preview_urls = false
+
+[[routes]]
+pattern = "assistant.yablokolabs.com"
+custom_domain = true
+
+[[ratelimits]]
+name = "LIMITER"
+namespace_id = "76102"
+simple = { limit = 5, period = 60 }
