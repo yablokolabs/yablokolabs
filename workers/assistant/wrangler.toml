@@ -12,3 +12,14 @@ custom_domain = true
 name = "LIMITER"
 namespace_id = "76102"
 simple = { limit = 5, period = 60 }
+
+[vars]
+GNANI_ENABLED = "false"
+
+[[durable_objects.bindings]]
+name = "BUDGET"
+class_name = "GnaniBudget"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["GnaniBudget"]

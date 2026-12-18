@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import worker from "../src/index.mjs";
+import { DatabaseSync } from "node:sqlite";
+import { createHash } from "node:crypto";
+import worker, { GnaniBudget } from "../src/index.mjs";
 
 const endpoint = "https://assistant.yablokolabs.com/suggest";
 const origin = "https://yablokolabs.com";
@@ -22,12 +24,35 @@ test("allows JSON preflight from the public site without using a model", async (
   assert.match(response.headers.get("Access-Control-Allow-Headers"), /content-type/i);
 });
 
+// Keep storage across object recreation, with a separate store per named instance.
+function budgetNamespace() {
+  const stores = new Map();
+  return {
+    idFromName(name) {
+      return createHash("sha256").update(name).digest("hex");
+    },
+    getByName(name) {
+      if (!stores.has(name)) stores.set(name, new DatabaseSync(":memory:"));
+      const db = stores.get(name);
+      const sql = {
+        exec(query, ...params) {
+          const rows = db.prepare(query).all(...params);
+          return { toArray: () => rows };
+        },
+      };
+      return new GnaniBudget({ storage: { sql } });
+    },
+  };
+}
+
 const env = {
+  GNANI_ENABLED: "true",
+  BUDGET: budgetNamespace(),
   GNANI_API_KEY: "test-only-secret",
   LIMITER: { limit: async () => ({ success: true }) },
 };
 
-function post(payload = { topics }, site = origin, bindings = env) {
+function post(payload = { topics }, site = origin, bindings = env, ip = "192.0.2.1") {
   const body = JSON.stringify(payload);
   return worker.fetch(new Request(endpoint, {
     method: "POST",
@@ -35,7 +60,7 @@ function post(payload = { topics }, site = origin, bindings = env) {
       ...(site && { Origin: site }),
       "Content-Type": "application/json",
       "Content-Length": String(Buffer.byteLength(body)),
-      "CF-Connecting-IP": "192.0.2.1",
+      "CF-Connecting-IP": ip,
     },
     body,
   }), bindings);
@@ -69,6 +94,7 @@ test("requests bounded reasoning from Gnani and returns only the final suggestio
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), www);
   assert.deepEqual(await response.json(), { suggestion });
   assert.equal(upstream.method, "POST");
+  assert.equal(upstream.redirect, "manual");
   assert.equal(upstream.url, "https://api.vachana.ai/v1/chat/completions");
   assert.equal(upstream.headers.get("Authorization"), `Bearer ${env.GNANI_API_KEY}`);
   const body = await upstream.json();
@@ -121,7 +147,14 @@ test("rejects free text, extra fields and invalid topic lists before contacting 
 
 test("fails closed without server bindings and enforces the request limit", async (t) => {
   const upstream = t.mock.method(globalThis, "fetch", async () => completion("unexpected"));
-  for (const bindings of [{ LIMITER: env.LIMITER }, { GNANI_API_KEY: env.GNANI_API_KEY }]) {
+  for (const bindings of [
+    { ...env, LIMITER: undefined },
+    { ...env, GNANI_API_KEY: undefined },
+    { ...env, GNANI_ENABLED: undefined },
+    { ...env, GNANI_ENABLED: "false" },
+    { ...env, BUDGET: undefined },
+    { ...env, BUDGET: { getByName() { throw new Error("storage unavailable"); } } },
+  ]) {
     assert.equal((await post({ topics }, origin, bindings)).status, 503);
   }
   const denied = { ...env, LIMITER: { limit: async () => ({ success: false }) } };
@@ -135,6 +168,7 @@ for (const [condition, reply] of [
   ["truncated reply", () => completion("partial answer", "length")],
   ["filtered reply", () => completion("filtered answer", "content_filter")],
   ["empty reply", () => completion("  ")],
+  ["provider redirect", () => Response.redirect("https://example.org/", 307)],
   ["upstream failure", () => Response.json({ error: { message: env.GNANI_API_KEY } }, { status: 500 })],
   ["network failure", () => { throw new Error(env.GNANI_API_KEY); }],
 ]) {
@@ -145,3 +179,30 @@ for (const [condition, reply] of [
     assert.doesNotMatch(await response.text(), /"suggestion"\s*:|test-only-secret|private analysis|partial answer|filtered answer/);
   });
 }
+
+test("daily limits reserve before fetch, including failures, across IPs and origins", async (t) => {
+  t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T23:59:59Z") });
+  const bindings = { ...env, BUDGET: budgetNamespace() };
+  let attempts = 0;
+  t.mock.method(globalThis, "fetch", async () => {
+    attempts++;
+    return attempts === 1 ? new Response(null, { status: 500 }) : completion("Escalate urgent tickets.");
+  });
+  const send = (i, site = origin) => post({ topics }, site, bindings, `192.0.2.${i}`);
+
+  // All 10 clients share one budget. Race the last slot through both site origins.
+  for (let client = 1; client <= 10; client++) {
+    for (let i = 0; i < 999; i++) {
+      const response = await send(client);
+      assert.equal(response.status, client === 1 && i === 0 ? 502 : 200);
+    }
+    const responses = await Promise.all([send(client), send(client, "https://www.yablokolabs.com")]);
+    assert.deepEqual(responses.map((r) => r.status).sort(), [200, 429]);
+  }
+  assert.equal((await send(11)).status, 429);
+  assert.equal(attempts, 10_000);
+
+  t.mock.timers.tick(1000);
+  assert.equal((await send(1)).status, 200);
+  assert.equal(attempts, 10_001);
+});

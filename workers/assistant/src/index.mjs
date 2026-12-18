@@ -1,32 +1,39 @@
+import { suggest } from "./gnani.mjs";
 import { validTopics } from "../../../next-app/app/components/assistantTopics.mjs";
 
 const origins = new Set(["https://yablokolabs.com", "https://www.yablokolabs.com"]);
 
-async function suggest(topics, key) {
-  const response = await fetch("https://api.vachana.ai/v1/chat/completions", {
-    method: "POST",
-    redirect: "error",
-    signal: AbortSignal.timeout(6500),
-    headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: "evon-v3.5",
-      enable_thinking: true,
-      reasoning_budget: 512,
-      max_tokens: 768,
-      messages: [
-        {
-          role: "system",
-          content: "Help a Yabloko Labs visitor plan a business AI agent. Suggest one workflow and explain one design trade-off across the listed topics. Use at most two short plain-text sentences. Do not ask questions, give prices, promise services, or request personal data.",
-        },
-        { role: "user", content: topics.join(", ") },
-      ],
-    }),
-  });
-  if (!response.ok) return null;
-  const choice = (await response.json()).choices?.[0];
-  const content = choice?.message?.content;
-  if (choice?.finish_reason !== "stop" || typeof content !== "string" || content.length > 600) return null;
-  return content.trim();
+// One SQLite-backed Durable Object serializes reservations from every location.
+export class GnaniBudget {
+  constructor(ctx) {
+    this.sql = ctx.storage.sql;
+    this.sql.exec(`CREATE TABLE IF NOT EXISTS attempts (
+      day TEXT, bucket TEXT, used INTEGER NOT NULL, PRIMARY KEY (day, bucket)
+    )`);
+  }
+
+  fetch(request) {
+    const client = request.headers.get("X-Client-Id");
+    if (!client) return new Response(null, { status: 400 });
+    const day = new Date().toISOString().slice(0, 10);
+    if (day !== this.day) {
+      this.sql.exec("DELETE FROM attempts WHERE day < ?", day);
+      this.day = day;
+    }
+
+    // No await between the limit check and the atomic two-counter reservation.
+    const counts = this.sql.exec(
+      "SELECT bucket, used FROM attempts WHERE day = ? AND bucket IN ('site', ?)", day, client,
+    ).toArray();
+    if (counts.some(({ bucket, used }) => used >= (bucket === "site" ? 10_000 : 1_000))) {
+      return new Response(null, { status: 429 });
+    }
+    this.sql.exec(
+      `INSERT INTO attempts (day, bucket, used) VALUES (?, 'site', 1), (?, ?, 1)
+       ON CONFLICT(day, bucket) DO UPDATE SET used = used + 1`, day, day, client,
+    );
+    return new Response(null, { status: 204 });
+  }
 }
 
 export default {
@@ -51,12 +58,28 @@ export default {
 
     const body = await request.json().catch(() => null);
     if (!validTopics(body?.topics) || Object.keys(body).length !== 1) return empty(400);
-    if (!env.GNANI_API_KEY || !env.LIMITER) return empty(503);
+    if (env.GNANI_ENABLED !== "true" || !env.GNANI_API_KEY || !env.LIMITER || !env.BUDGET) {
+      return empty(503);
+    }
 
     try {
       const key = request.headers.get("CF-Connecting-IP") || "unknown";
       const { success } = await env.LIMITER.limit({ key });
       if (!success) return empty(429);
+      const budget = env.BUDGET.getByName("public");
+      // The namespace derives an opaque ID. Only that ID reaches durable storage.
+      const client = env.BUDGET.idFromName(key).toString();
+      const reservation = await budget.fetch(new Request("https://budget/reserve", {
+        method: "POST",
+        headers: { "X-Client-Id": client },
+      }));
+      if (reservation.status === 429) return empty(429);
+      if (reservation.status !== 204) return empty(503);
+    } catch {
+      return empty(503);
+    }
+
+    try {
       const suggestion = await suggest(body.topics, env.GNANI_API_KEY);
       return suggestion ? Response.json({ suggestion }, { headers }) : empty(502);
     } catch {
