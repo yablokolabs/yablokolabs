@@ -2,7 +2,7 @@
 
 import { usePathname } from "next/navigation";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { assessUseCase } from "./assistantTopics.mjs";
+import { assessUseCase, conversationIntent } from "./assistantTopics.mjs";
 import { trackSiteEvent } from "./analytics";
 import { buildAiAgentLeadFormData, submitFormspree } from "./formspree";
 
@@ -15,6 +15,14 @@ const AGENT_OPTIONS = [
   "Quantum-inspired",
   "Something else",
 ] as const;
+
+const FIELD_HELP = [
+  "",
+  "I can help plan an AI agent. What task should it handle? For example, it could sort incoming orders.",
+  "Your name helps our team address you when we reply. What should we call you?",
+  "Our team needs an email address to reply to your request. Which email should we use?",
+  "Your company gives us context for the request. You can enter its name or type “skip”.",
+];
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
@@ -182,7 +190,7 @@ export default function AiAgentAssistant() {
             break;
           }
         }
-        assistantSays("Got it — that sounds like a great use case. What's your name?", 800);
+        assistantSays("What name should our team use when we reply?", 800);
         break;
       case 2:
         answers.name = userText.trim();
@@ -211,6 +219,21 @@ export default function AiAgentAssistant() {
     const value = inputValue.trim();
     if (!value || typing || awaitingOptions || submitted) return;
 
+    const intent = conversationIntent(value);
+    const contactQuestion = step >= 2 && !EMAIL_PATTERN.test(value) && (/[?？]$/.test(value) || /^why\b/i.test(value));
+    if (intent || contactQuestion) {
+      setErrorMessage("");
+      setInputValue("");
+      pushMessage("user", value);
+      const intro = intent === "identity" ? "I'm the Yabloko Labs AI assistant. " : "";
+      assistantSays(intro + FIELD_HELP[step], 350);
+      return;
+    }
+
+    if (step !== 3 && EMAIL_PATTERN.test(value)) {
+      setErrorMessage(FIELD_HELP[step]);
+      return;
+    }
     if (step === 3 && !EMAIL_PATTERN.test(value)) {
       setErrorMessage("That email doesn't look right — mind double-checking it?");
       return;

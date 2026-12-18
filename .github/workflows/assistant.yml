@@ -16,13 +16,17 @@ on:
   workflow_dispatch:
     inputs:
       mode:
-        description: "Deploy the assistant Worker. Enable runs one billable Gnani check first."
+        description: "Enable makes one billable Gnani check after deploying a locked Worker."
         type: choice
         required: true
         default: disable
         options:
           - disable
           - enable
+      evon_confirmed:
+        description: "I verified that the website key has Evon access, uses credits only and cannot incur overages."
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -36,12 +40,28 @@ jobs:
         with:
           node-version: 22
       - run: node --test workers/assistant/test/*.test.mjs next-app/tests/assistant-topics.test.mjs
+      - name: Verify the consultation form without Gnani
+        if: >-
+          github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
+          inputs.mode == 'enable' && github.run_attempt == '1'
+        working-directory: next-app
+        env:
+          EVON_CONFIRMED: ${{ inputs.evon_confirmed }}
+        run: |
+          if [[ "$EVON_CONFIRMED" != true ]]; then
+            echo "::error::Confirm Evon access and credits-only billing before enabling suggestions."
+            exit 1
+          fi
+          npm ci
+          npm run build
+          npx playwright install --with-deps chromium
+          node --test --test-name-pattern='service failure' tests/assistant-reasoning.test.mjs
 
   deploy:
     needs: test
     if: >-
       github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' &&
-      (inputs.mode == 'disable' || (inputs.mode == 'enable' && github.run_attempt == '1'))
+      (inputs.mode == 'disable' || (inputs.mode == 'enable' && inputs.evon_confirmed && github.run_attempt == '1'))
     environment: assistant-production
     runs-on: ubuntu-latest
     concurrency: assistant-production
@@ -54,11 +74,6 @@ jobs:
           node-version: 22
       - name: Prepare Wrangler
         run: npm install --prefix "$RUNNER_TEMP/cli" wrangler@4.168.0
-      - name: Check Gnani before activation
-        if: inputs.mode == 'enable'
-        env:
-          GNANI_API_KEY: ${{ secrets.GNANI_API_KEY }}
-        run: node workers/assistant/smoke.mjs
       - name: Deploy the selected mode
         working-directory: workers/assistant
         env:
@@ -79,4 +94,11 @@ jobs:
           trap 'rm -f "$RUNNER_TEMP/assistant.json"' EXIT
           jq -n '{GNANI_API_KEY: env.GNANI_API_KEY}' > "$RUNNER_TEMP/assistant.json"
           unset GNANI_API_KEY
-          "$wrangler" deploy --var GNANI_ENABLED:true --secrets-file "$RUNNER_TEMP/assistant.json"
+          token="$(openssl rand -hex 32)"
+          echo "::add-mask::$token"
+          digest="$(printf '%s' "$token" | sha256sum | cut -d ' ' -f 1)"
+          "$wrangler" deploy --var GNANI_ENABLED:true --var "ACTIVATION_SHA256:$digest" \
+            --secrets-file "$RUNNER_TEMP/assistant.json"
+          rm -f "$RUNNER_TEMP/assistant.json"
+          unset CLOUDFLARE_API_TOKEN CLOUDFLARE_ACCOUNT_ID
+          ACTIVATION_TOKEN="$token" node smoke.mjs
