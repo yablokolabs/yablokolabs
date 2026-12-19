@@ -28,7 +28,7 @@ async function request(topics, key, signal) {
       model: "evon-v3.5",
       enable_thinking: true,
       reasoning_budget: 512,
-      max_tokens: 768,
+      max_tokens: 2048,
       messages: [
         {
           role: "system",
