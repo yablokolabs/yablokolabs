@@ -9,8 +9,25 @@ const codes = new Set([
   "LIMIT", "REPLAY", "CONFIG", "STORAGE",
 ]);
 
+function transportFailure(error) {
+  const code = error?.cause?.code ?? error?.code;
+  if (["ENOTFOUND", "EAI_AGAIN"].includes(code)) return "DNS";
+  if ([
+    "ERR_TLS_CERT_ALTNAME_INVALID", "CERT_HAS_EXPIRED", "CERT_NOT_YET_VALID",
+    "UNABLE_TO_VERIFY_LEAF_SIGNATURE", "UNABLE_TO_GET_ISSUER_CERT_LOCALLY",
+    "ERR_SSL_SSLV3_ALERT_HANDSHAKE_FAILURE", "ERR_SSL_WRONG_VERSION_NUMBER",
+  ].includes(code)) return "TLS";
+  if ([
+    "ECONNRESET", "ECONNREFUSED", "ETIMEDOUT", "ENETUNREACH", "EHOSTUNREACH",
+    "UND_ERR_CONNECT_TIMEOUT", "UND_ERR_SOCKET",
+  ].includes(code)) return "CONNECT";
+  return "NETWORK";
+}
+
+const headTimeout = 4000;
+
 async function check(method) {
-  const signal = AbortSignal.timeout(method === "HEAD" ? 4000 : 15000);
+  const signal = AbortSignal.timeout(method === "HEAD" ? headTimeout : 15000);
   try {
     const response = await fetch(endpoint, {
       method,
@@ -29,16 +46,21 @@ async function check(method) {
     return codes.has(body?.code) ? body.code : "UNKNOWN";
   } catch (error) {
     if (signal.aborted || error?.name === "TimeoutError") return "TIMEOUT";
-    return error instanceof SyntaxError ? "UNKNOWN" : "NETWORK";
+    return error instanceof SyntaxError ? "UNKNOWN" : transportFailure(error);
   }
 }
 
-// Wait for the new deployment. Only POST can consume a provider reservation.
+// Allow time for the new hostname and certificate. Only POST can consume a reservation.
+const deadline = performance.now() + 120_000;
+let delay = 2000;
 for (let attempt = 1; ; attempt++) {
   const code = await check("HEAD");
   if (!code) break;
-  if (attempt === 8) throw new Error(`Worker readiness failed (${code}).`);
-  await new Promise((resolve) => setTimeout(resolve, 2000));
+  if (attempt === 10 || performance.now() + delay + headTimeout > deadline) {
+    throw new Error(`Worker readiness failed (${code}).`);
+  }
+  await new Promise((resolve) => setTimeout(resolve, delay));
+  delay = Math.min(delay * 2, 16_000);
 }
 const code = await check("POST");
 if (code) throw new Error(`Gnani smoke check failed (${code}).`);

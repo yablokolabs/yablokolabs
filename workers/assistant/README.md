@@ -74,8 +74,10 @@ Select the confirmation checkbox only after verification.
 1. The workflow tests the consultation fallback with synthetic data and no
    real lead submission.
 2. It deploys a locked Worker with a digest of a random, single-use token.
-   The workflow polls `HEAD /activate` with the token until the new deployment
-   responds or the check times out. These checks make no provider calls.
+   The workflow sends up to ten authenticated `HEAD /activate` checks over
+   at most two minutes while DNS and TLS become available. It waits two
+   seconds after the first failure and doubles the wait up to 16 seconds.
+   If no check returns HTTP 204, activation stops without calling Gnani.
 3. One authenticated `POST /activate` reserves a slot in the shared ledger.
    The Worker calls Gnani once using fixed topics. Only a successful check
    unlocks public suggestions. A failed provider check leaves the Worker locked.
@@ -88,7 +90,10 @@ and sanitized code. Never log credentials, tokens or provider responses.
 | --- | --- |
 | `CONFIG`, `LIMIT`, `STORAGE` | Pilot settings, remaining attempts and Durable Object availability |
 | `HTTP_401`, `HTTP_403`, `HTTP_429` | Website key access and Gnani quota |
-| `TIMEOUT`, `NETWORK` | Connectivity and response time |
+| `DNS` | Whether the Worker hostname resolves |
+| `TLS` | Certificate provisioning and validity for the Worker hostname |
+| `CONNECT` | Whether the runner can connect to the Worker |
+| `TIMEOUT`, `NETWORK` | Connectivity and response time at the reported stage |
 | `TRUNCATED`, `INVALID_RESPONSE` | Token limits and the documented response format |
 
 ## Tests
