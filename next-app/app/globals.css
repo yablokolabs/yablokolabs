@@ -3146,11 +3146,24 @@ canvas.fixed {
   /* Only elements inside cards that turn white above may take dark text. The
      page background stays #0f172a in this scheme, so anything sitting directly
      on the section keeps its light text. */
+  .lead-card .section-title {
+    background: none;
+    -webkit-text-fill-color: currentColor;
+    text-shadow: none;
+  }
+
+  .lead-side-panel div {
+    background: #f8fafc;
+  }
+
+  .lead-card .section-title,
+  .lead-card .form-field span,
   .standard-card h4,
   .assurance-card strong {
     color: #0f172a;
   }
 
+  .lead-card .lead-subtitle,
   .standard-card p,
   .assurance-card span {
     color: #475569;

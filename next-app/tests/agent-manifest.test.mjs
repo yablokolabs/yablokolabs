@@ -111,3 +111,23 @@ test("links.json maps the published networks", () => {
     );
   }
 });
+
+test("the guide declares its limits and exposes only the service read and draft tools", () => {
+  const { actions, networks } = manifest();
+  assert.equal(actions?.version, 1);
+  assert.deepEqual(actions.agentTools, ["get_services", "draft_consultation"]);
+  for (const path of [actions.module, actions.bridge]) {
+    assert.ok(existsSync(join(OUT, path)), `Missing action resource ${path}`);
+  }
+  const network = readJson(networks[0].hocon);
+  const entry = network.tools.find(({ name }) => name === networks[0].front_man);
+  const limits = network.commondefs.replacement_strings.grounding;
+  assert.match(limits, /cannot submit/i);
+  assert.match(limits, /private/i);
+  assert.match(entry.instructions, /\{grounding\}/);
+  for (const name of actions.agentTools) {
+    const tool = "website_" + name;
+    assert.ok(entry.tools.includes(tool));
+    assert.equal(network.tools.find((item) => item.name === tool)?.toolbox, tool);
+  }
+});
