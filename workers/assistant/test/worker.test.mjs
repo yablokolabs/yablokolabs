@@ -28,9 +28,6 @@ test("allows JSON preflight from the public site without using a model", async (
 function budgetNamespace() {
   const stores = new Map();
   return {
-    idFromName(name) {
-      return createHash("sha256").update(name).digest("hex");
-    },
     getByName(name) {
       if (!stores.has(name)) stores.set(name, new DatabaseSync(":memory:"));
       const db = stores.get(name);
@@ -45,12 +42,31 @@ function budgetNamespace() {
   };
 }
 
+const token = "a".repeat(64);
+const digest = (value) => createHash("sha256").update(value).digest("hex");
 const env = {
+  ACTIVATION_SHA256: digest(token),
+  GNANI_DAILY_LIMIT: "10",
+  GNANI_TOTAL_LIMIT: "50",
   GNANI_ENABLED: "true",
   BUDGET: budgetNamespace(),
   GNANI_API_KEY: "test-only-secret",
   LIMITER: { limit: async () => ({ success: true }) },
 };
+
+function activate(bindings, credential = token, method = "POST") {
+  return worker.fetch(new Request("https://assistant.yablokolabs.com/activate", {
+    method, headers: { Authorization: `Bearer ${credential}` },
+  }), bindings);
+}
+
+async function activePilot(t) {
+  const bindings = { ...env, BUDGET: budgetNamespace() };
+  const provider = t.mock.method(globalThis, "fetch", async () => completion("Use human review."));
+  assert.equal((await activate(bindings)).status, 204);
+  provider.mock.restore();
+  return bindings;
+}
 
 function post(payload = { topics }, site = origin, bindings = env, ip = "192.0.2.1") {
   const body = JSON.stringify(payload);
@@ -82,6 +98,7 @@ function completion(content, finish_reason = "stop") {
 }
 
 test("requests bounded reasoning from Gnani and returns only the final suggestion", async (t) => {
+  const bindings = await activePilot(t);
   const suggestion = "Route urgent tickets immediately and batch the rest.";
   let upstream;
   t.mock.method(globalThis, "fetch", async (url, init) => {
@@ -89,7 +106,7 @@ test("requests bounded reasoning from Gnani and returns only the final suggestio
     return completion(suggestion);
   });
   const www = "https://www.yablokolabs.com";
-  const response = await post({ topics }, www);
+  const response = await post({ topics }, www, bindings);
   assert.equal(response.status, 200);
   assert.equal(response.headers.get("Access-Control-Allow-Origin"), www);
   assert.deepEqual(await response.json(), { suggestion });
@@ -119,9 +136,10 @@ test("rejects missing and unrelated origins before spending model quota", async 
 const sevenTopics = [...topics, "human review", "CRM integration", "knowledge retrieval", "access control"];
 
 test("accepts two to six approved topics", async (t) => {
+  const bindings = await activePilot(t);
   t.mock.method(globalThis, "fetch", async () => completion("Use a staged rollout."));
   for (const count of [2, 6]) {
-    assert.equal((await post({ topics: sevenTopics.slice(0, count) })).status, 200);
+    assert.equal((await post({ topics: sevenTopics.slice(0, count) }, origin, bindings)).status, 200);
   }
 });
 
@@ -173,36 +191,74 @@ for (const [condition, reply] of [
   ["network failure", () => { throw new Error(env.GNANI_API_KEY); }],
 ]) {
   test(`hides provider details and returns no suggestion on ${condition}`, async (t) => {
+    const bindings = await activePilot(t);
     t.mock.method(globalThis, "fetch", async () => reply());
-    const response = await post();
+    const response = await post({ topics }, origin, bindings);
     assert.equal(response.status, 502);
     assert.doesNotMatch(await response.text(), /"suggestion"\s*:|test-only-secret|private analysis|partial answer|filtered answer/);
   });
 }
 
-test("daily limits reserve before fetch, including failures, across IPs and origins", async (t) => {
+test("a new deployment stays locked until one authenticated check succeeds", async (t) => {
+  const bindings = { ...env, BUDGET: budgetNamespace() };
+  const upstream = t.mock.method(globalThis, "fetch", async () => completion("private reply"));
+  assert.equal((await post({ topics }, origin, bindings)).status, 503);
+  assert.equal((await activate(bindings, "b".repeat(64))).status, 403);
+  assert.equal((await activate(bindings, token, "HEAD")).status, 204);
+  assert.equal(upstream.mock.callCount(), 0);
+  const results = await Promise.all([activate(bindings), activate(bindings)]);
+  assert.deepEqual(results.map((r) => r.status).sort(), [204, 409]);
+  assert.equal(upstream.mock.callCount(), 1);
+  assert.equal((await post({ topics }, origin, bindings)).status, 200);
+  const redeployed = { ...bindings, ACTIVATION_SHA256: digest("b".repeat(64)) };
+  assert.equal((await post({ topics }, origin, redeployed)).status, 503);
+});
+
+test("disabled and invalid pilot configurations cannot activate or call the model", async (t) => {
+  const bindings = await activePilot(t);
+  const upstream = t.mock.method(globalThis, "fetch", async () => completion("unexpected"));
+  for (const config of [
+    { GNANI_ENABLED: "false" }, { ACTIVATION_SHA256: undefined },
+    { GNANI_TOTAL_LIMIT: "51" }, { GNANI_DAILY_LIMIT: "11" },
+    { GNANI_TOTAL_LIMIT: undefined }, { GNANI_DAILY_LIMIT: undefined },
+    { GNANI_TOTAL_LIMIT: "-1" }, { GNANI_DAILY_LIMIT: "0" },
+    { GNANI_TOTAL_LIMIT: "2.5" }, { GNANI_DAILY_LIMIT: "3x" },
+  ]) {
+    const bad = { ...bindings, ...config };
+    assert.equal((await activate(bad)).status, 503);
+    assert.equal((await post({ topics }, origin, bad)).status, 503);
+  }
+  assert.equal(upstream.mock.callCount(), 0);
+});
+
+test("failed activation consumes a lifetime slot, stays locked and reports only a safe code", async (t) => {
+  const bindings = { ...env, BUDGET: budgetNamespace(), GNANI_TOTAL_LIMIT: "1" };
+  const upstream = t.mock.method(globalThis, "fetch", async () => new Response("sensitive", { status: 401 }));
+  const response = await activate(bindings);
+  assert.equal(response.status, 502);
+  assert.deepEqual(await response.json(), { code: "HTTP_401" });
+  assert.equal((await post({ topics }, origin, bindings)).status, 503);
+  const fresh = "c".repeat(64);
+  assert.equal((await activate({ ...bindings, ACTIVATION_SHA256: digest(fresh) }, fresh)).status, 429);
+  assert.equal(upstream.mock.callCount(), 1);
+});
+
+test("10 daily public attempts and 50 lifetime including activation survive failures and restarts", async (t) => {
   t.mock.timers.enable({ apis: ["Date"], now: Date.parse("2026-12-18T23:59:59Z") });
   const bindings = { ...env, BUDGET: budgetNamespace() };
   let attempts = 0;
   t.mock.method(globalThis, "fetch", async () => {
-    attempts++;
-    return attempts === 1 ? new Response(null, { status: 500 }) : completion("Escalate urgent tickets.");
+    if (++attempts === 2) throw new DOMException("private", "TimeoutError");
+    return completion("Escalate urgent tickets.");
   });
-  const send = (i, site = origin) => post({ topics }, site, bindings, `192.0.2.${i}`);
-
-  // All 10 clients share one budget. Race the last slot through both site origins.
-  for (let client = 1; client <= 10; client++) {
-    for (let i = 0; i < 999; i++) {
-      const response = await send(client);
-      assert.equal(response.status, client === 1 && i === 0 ? 502 : 200);
-    }
-    const responses = await Promise.all([send(client), send(client, "https://www.yablokolabs.com")]);
-    assert.deepEqual(responses.map((r) => r.status).sort(), [200, 429]);
+  assert.equal((await activate(bindings)).status, 204);
+  const send = (i) => post({ topics }, i % 2 ? origin : "https://www.yablokolabs.com", bindings, `192.0.2.${i}`);
+  for (let day = 0; day < 5; day++) {
+    const responses = await Promise.all(Array.from({ length: 12 }, (_, i) => send(i)));
+    assert.equal(responses.filter((r) => r.status === 429).length, day === 4 ? 3 : 2);
+    assert.equal(responses.filter((r) => r.status === 502).length, day === 0 ? 1 : 0);
+    t.mock.timers.tick(day === 0 ? 1000 : 86_400_000);
   }
-  assert.equal((await send(11)).status, 429);
-  assert.equal(attempts, 10_000);
-
-  t.mock.timers.tick(1000);
-  assert.equal((await send(1)).status, 200);
-  assert.equal(attempts, 10_001);
+  assert.equal((await send(42)).status, 429);
+  assert.equal(attempts, 50);
 });

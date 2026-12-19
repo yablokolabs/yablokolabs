@@ -29,9 +29,26 @@ export function validTopics(labels) {
     labels.some((label) => Object.hasOwn(workflows, label));
 }
 
+// Match conversational turns without modifying the visitor's actual answers.
+export function conversationIntent(input) {
+  const text = input.normalize("NFKC").toLowerCase().replace(/['’]/g, "")
+    .replace(/[?!.,]+$/u, "").trim().replace(/\s+/g, " ");
+  if (/^(?:what(?:s| is)? (?:your|ur) name|who (?:are|r) (?:you|u)|tell me (?:your|ur) name|tell me about yourself)$/.test(text)) {
+    return "identity";
+  }
+  const greeting = /^(?:(?:hello|hi|hey)(?: there)?|how (?:old )?are (?:you|u))$/;
+  const help = /^(?:tell me(?: more)?|what do you mean|what (?:can|do) (?:you|u) do|(?:can (?:you|u) )?help(?: me)?)$/;
+  const why = /^why(?: (?:do you )?need (?:that|this|it|my .+))?$/;
+  if (greeting.test(text) || help.test(text) || why.test(text)) {
+    return "clarify";
+  }
+  return null;
+}
+
 // null asks for a new description. An empty list keeps the normal lead flow local.
 export function assessUseCase(description) {
-  const text = description.normalize("NFKC");
+  const text = description.normalize("NFKC").trim();
+  if (conversationIntent(text) || /^\S+@\S+$/.test(text)) return null;
   const arithmetic = /\d\s*[+×÷*=]\s*\d|^(?:(?:what is|solve|calculate)\s+)?\d+\s*[-/]\s*\d/i;
   const unrelated = /\b(ignore|override|forget)\b.{0,40}\b(instructions?|rules?|prompt)\b|\b(write me|book me|tell me a joke|do my homework)\b/i;
   if (arithmetic.test(text) || unrelated.test(text)) return null;
@@ -41,8 +58,10 @@ export function assessUseCase(description) {
     .map(([label]) => label)
     .slice(0, 6);
 
-  if (!labels.length && /^(what is|who is|how much is|where is|solve|calculate|translate)\b/i.test(text)) {
-    return null;
+  if (!labels.some((label) => Object.hasOwn(workflows, label))) {
+    // Leave room for tasks outside the topic list, including “Something else”.
+    if (text.split(/\s+/).filter((word) => /\p{L}/u.test(word)).length < 2) return null;
+    if (/^(what(?:['’]s| is)|who|where|when|why|how much is|solve|calculate|translate)\b/i.test(text)) return null;
   }
 
   const complex = /\b(compare|vs\.?|versus|trade[ -]?offs?|design|plan|optimi[sz]e|integrate|then|if|while|how (can|should|would|do))\b/i;
