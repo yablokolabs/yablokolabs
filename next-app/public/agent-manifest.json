@@ -6,7 +6,7 @@
       "front_man": "site_guide",
       "hocon": "./yabloko_site_guide.network.json",
       "description": "Answers questions about Yabloko Labs — what the company does, the AI agents and hybrid quantum-AI products it builds, its open-source MCP servers, how to engage it, and how to apply to its open roles — from the site's published pages only.",
-      "tags": ["static", "data-only", "site-guide"],
+      "tags": ["static", "site-guide"],
       "sample_queries": [
         "What does Yabloko Labs actually do, and where is it based?",
         "Which AI agent and quantum-AI products does Yabloko Labs offer, and how do I start a project?",
@@ -15,6 +15,12 @@
       ]
     }
   ],
+  "actions": {
+    "version": 1,
+    "module": "./site-actions.js",
+    "bridge": "./bridge/action-bridge.html",
+    "agentTools": ["get_services", "draft_consultation"]
+  },
   "llm_router": {
     "base_url": "",
     "mock": false,
@@ -25,7 +31,7 @@
   "peer_policy": {
     "mode": "closed",
     "deny_origins": [],
-    "note": "The published network answers from the text bundled in its own definition. It contacts no other origin, so no peer or MCP origin is permitted."
+    "note": "The guide makes no outbound peer or MCP calls. Its inbound bridge shares only the public service directory."
   },
   "agent_mcp": {
     "protocol": "nsdeploy-agent-mcp/v1",
@@ -59,6 +65,6 @@
     "direct_byok": false,
     "direct_mcp_requires_cors": true,
     "public_mcp_facade": false,
-    "note": "Data-only publication. yablokolabs.com hosts no browser agent runtime; a caller site's runtime loads the definition and runs it locally."
+    "note": "The calling site runs the guide. The public bridge serves the directory. A visitor must review and send any consultation request on yablokolabs.com."
   }
 }

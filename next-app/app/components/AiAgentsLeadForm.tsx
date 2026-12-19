@@ -1,6 +1,7 @@
 "use client";
 
-import { FormEvent, useState } from "react";
+import { FormEvent, useEffect, useRef, useState } from "react";
+import { consultationDraft } from "../../public/consultation.js";
 import { trackSiteEvent } from "./analytics";
 
 const FORMSPREE_ENDPOINT = "https://formspree.io/f/meewwowj";
@@ -9,6 +10,28 @@ export default function AiAgentsLeadForm() {
   const [submitted, setSubmitted] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState("");
+
+  const challenge = useRef<HTMLTextAreaElement>(null);
+  const [hasDraft, setHasDraft] = useState(false);
+
+  useEffect(() => {
+    function loadDraft() {
+      const prefix = "#consultation/";
+      const input = challenge.current;
+      if (!input || input.value || !location.hash.startsWith(prefix)) return;
+      const draft = consultationDraft(location.hash.slice(prefix.length));
+      if (!draft) return;
+      input.value = draft.challenge;
+      setHasDraft(true);
+      setSubmitted(false);
+      setErrorMessage("");
+      input.scrollIntoView({ block: "center", behavior: "instant" });
+    }
+
+    loadDraft();
+    window.addEventListener("hashchange", loadDraft);
+    return () => window.removeEventListener("hashchange", loadDraft);
+  }, []);
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -53,6 +76,7 @@ export default function AiAgentsLeadForm() {
       });
 
       form.reset();
+      setHasDraft(false);
       setSubmitted(true);
     } catch (error) {
       console.error(error);
@@ -91,9 +115,14 @@ export default function AiAgentsLeadForm() {
         </label>
         <label className="form-field form-field-full">
           <span>What would you like an AI Agent to do?</span>
-          <textarea name="challenge" rows={6} required />
+          <textarea ref={challenge} name="challenge" rows={6} required />
         </label>
       </div>
+      {hasDraft && (
+        <p className="form-help" role="status">
+          Review or edit the suggested task before you send your request.
+        </p>
+      )}
       <button type="submit" className="btn btn-primary">
         {isSubmitting ? "Submitting..." : "Request Consultation"}
       </button>

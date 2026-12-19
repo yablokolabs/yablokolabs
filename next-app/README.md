@@ -20,6 +20,22 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Public site guide
+
+The [manifest](public/agent-manifest.json) describes a guide run by the calling site.
+It has no access to Gnani, visitor information or form submission. Keep the published
+[service directory](public/bridge/bridge-actions.js) and the
+[guide](public/yabloko_site_guide.network.json) in sync with the public pages.
+
+- The [bridge](public/bridge/action-bridge.html) accepts one `get_services` read per
+  connection from any HTTP or HTTPS origin. It takes an empty object and returns
+  service names, descriptions and links. It makes no provider calls.
+- The local `draft_consultation` action returns a fixed task and a review link.
+  Visitors can also open `/ai-agents#consultation/support`, `#consultation/knowledge`
+  or `#consultation/automation` on the AI Agents page. The form fills only an empty
+  task field. Visitors enter contact details, edit the draft and select
+  **Request Consultation** to send it. Keep free text and contact details out of URLs.
+
 ## Tests
 
 ```bash
@@ -30,6 +46,9 @@ npm test
 
 The suite includes these checks on the exported site and its assistant.
 
+- `tests/agent-manifest.test.mjs`, `tests/guide-bridge.test.mjs` and
+  `tests/consultation-draft.test.mjs` check the published tools, cross-origin
+  access and visitor review in Chromium. Form submissions are intercepted locally.
 - `tests/assistant-topics.test.mjs` checks which use cases qualify for a Gnani suggestion.
 - `tests/assistant-reasoning.test.mjs` runs the widget in Chromium against the local export.
   It checks that conversational questions stay out of the consultation summary.
